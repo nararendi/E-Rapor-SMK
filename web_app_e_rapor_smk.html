@@ -347,6 +347,10 @@
       selectedWalasMapel: '',
       selectedCetakNisn: '',
       dataWalas: {},
+      // Integrasi Sinkronisasi Aplikasi Absensi (Google Apps Script)
+      absenSyncUrl: (typeof localStorage !== 'undefined' && localStorage.getItem('erapor_absen_gas_url')) || '',
+      absenSyncLoading: false,
+      lastAbsenSync: (typeof localStorage !== 'undefined' && localStorage.getItem('erapor_absen_last_sync')) || '',
     };
 
     // Menu per Sesi Peran
@@ -696,6 +700,140 @@
       showToast(`Simulasi Import Excel ${jenis} Dapodik berhasil! Data telah disinkronkan.`, 'success');
     }
 
+    function updateAbsenSyncUrl(val) {
+      APP_STATE.absenSyncUrl = val.trim();
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('erapor_absen_gas_url', APP_STATE.absenSyncUrl);
+      }
+    }
+
+    async function syncFromAbsenApp() {
+      const urlInput = document.getElementById('absen-gas-url');
+      const rawUrl = (urlInput ? urlInput.value : APP_STATE.absenSyncUrl).trim();
+      updateAbsenSyncUrl(rawUrl);
+
+      if (!rawUrl) {
+        showToast('Masukkan URL Web App Google Apps Script terlebih dahulu.', 'error');
+        return;
+      }
+
+      let targetUrl = rawUrl;
+      if (!/[?&]action=/.test(targetUrl)) {
+        targetUrl += (targetUrl.includes('?') ? '&' : '?') + 'action=getRaporSync';
+      }
+
+      APP_STATE.absenSyncLoading = true;
+      renderPageContent('master');
+
+      try {
+        const res = await fetch(targetUrl, { method: 'GET' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+
+        if (data.status === 'error') {
+          throw new Error(data.message || 'Endpoint mengembalikan error');
+        }
+
+        const rawSiswa = Array.isArray(data.siswa) ? data.siswa : Array.isArray(data.data) ? data.data : [];
+        const rawRombels = Array.isArray(data.rombels) ? data.rombels : Array.isArray(data.rombel) ? data.rombel : [];
+        const rawAbsensi = Array.isArray(data.absensi)
+          ? data.absensi
+          : Array.isArray(data.rekapAbsensi)
+          ? data.rekapAbsensi
+          : [];
+
+        // 1. Mapping Data Siswa
+        const mappedSiswa = rawSiswa
+          .map((s) => ({
+            nisn: String(s.nisn || s.NISN || '').trim(),
+            nipd: String(s.nipd || s.nis || s.NIPD || s.NIS || '-').trim(),
+            nama: String(s.nama || s.nama_lengkap || s.Nama || '').trim(),
+            jk: String(s.jk || s.jenis_kelamin || s.L_P || 'L').trim().toUpperCase().slice(0, 1) || 'L',
+            kelas: String(s.kelas || s.rombel || s.Rombel || '').trim(),
+            sakit: parseInt(s.sakit ?? s.S ?? 0, 10) || 0,
+            izin: parseInt(s.izin ?? s.I ?? 0, 10) || 0,
+            alpa: parseInt(s.alpa ?? s.alpha ?? s.A ?? 0, 10) || 0,
+          }))
+          .filter((s) => s.nisn && s.nama);
+
+        if (mappedSiswa.length > 0) {
+          APP_STATE.siswa = mappedSiswa.map(({ nisn, nipd, nama, jk, kelas }) => ({ nisn, nipd, nama, jk, kelas }));
+        }
+
+        // 2. Mapping Data Rombel (atau auto-generate dari data siswa jika rombels kosong)
+        let mappedRombels = rawRombels
+          .map((r, idx) => ({
+            id: String(r.id || 'R' + String(idx + 1).padStart(2, '0')),
+            nama: String(r.nama || r.kelas || r.rombel || '').trim(),
+            tingkat: String(r.tingkat || '').trim() || String(r.nama || '').trim().split(' ')[0] || '-',
+            fase: String(r.fase || (String(r.nama || '').startsWith('X ') ? 'E' : 'F')),
+            jurusan: String(r.jurusan || r.kompetensi || '-').trim(),
+            walas: String(r.walas || r.wali_kelas || '-').trim(),
+            jmlSiswa: parseInt(r.jmlSiswa || r.jumlah_siswa || 0, 10) || 0,
+          }))
+          .filter((r) => r.nama);
+
+        if (mappedRombels.length === 0 && APP_STATE.siswa.length > 0) {
+          const uniqueKelas = [...new Set(APP_STATE.siswa.map((s) => s.kelas).filter(Boolean))];
+          mappedRombels = uniqueKelas.map((k, idx) => ({
+            id: 'R' + String(idx + 1).padStart(2, '0'),
+            nama: k,
+            tingkat: k.split(' ')[0] || '-',
+            fase: k.startsWith('X ') ? 'E' : 'F',
+            jurusan: '-',
+            walas: '-',
+            jmlSiswa: 0,
+          }));
+        }
+
+        mappedRombels.forEach((r) => {
+          const count = APP_STATE.siswa.filter((s) => s.kelas === r.nama).length;
+          if (count > 0) r.jmlSiswa = count;
+        });
+        if (mappedRombels.length > 0) {
+          APP_STATE.rombels = mappedRombels;
+        }
+
+        // 3. Mapping Rekap Sakit, Izin, Alpa ke APP_STATE.dataWalas[nisn]
+        let absenCount = 0;
+        mappedSiswa.forEach((s) => {
+          if (s.sakit || s.izin || s.alpa) {
+            const d = ensureDataWalas(s.nisn);
+            d.sakit = s.sakit;
+            d.izin = s.izin;
+            d.alpa = s.alpa;
+            absenCount++;
+          }
+        });
+
+        rawAbsensi.forEach((a) => {
+          const nisn = String(a.nisn || a.NISN || '').trim();
+          if (!nisn) return;
+          const d = ensureDataWalas(nisn);
+          d.sakit = Math.max(0, parseInt(a.sakit ?? a.S ?? d.sakit ?? 0, 10) || 0);
+          d.izin = Math.max(0, parseInt(a.izin ?? a.I ?? d.izin ?? 0, 10) || 0);
+          d.alpa = Math.max(0, parseInt(a.alpa ?? a.alpha ?? a.A ?? d.alpa ?? 0, 10) || 0);
+          absenCount++;
+        });
+
+        const nowLabel = new Date().toLocaleString('id-ID');
+        APP_STATE.lastAbsenSync = nowLabel;
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('erapor_absen_last_sync', nowLabel);
+        }
+
+        showToast(
+          `Sinkronisasi berhasil: ${APP_STATE.siswa.length} siswa, ${APP_STATE.rombels.length} rombel, ${absenCount} rekap S/I/A.`,
+          'success'
+        );
+      } catch (err) {
+        showToast(`Gagal menarik data dari Apps Script: ${err.message}`, 'error');
+      } finally {
+        APP_STATE.absenSyncLoading = false;
+        renderPageContent('master');
+      }
+    }
+
     function getAdminMasterHTML() {
       const tab = APP_STATE.masterTab;
       const q = APP_STATE.searchQuery;
@@ -738,6 +876,59 @@
               <span>Import Excel Dapodik</span>
             </button>
           </div>
+        </div>
+
+        <!-- Panel Sinkronisasi Aplikasi Absensi (Siswa, Rombel & Sakit/Izin/Alpa) -->
+        <div class="bg-white rounded-2xl border border-emerald-200 p-5 shadow-xs space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <i data-lucide="refresh-cw" class="w-4 h-4 text-emerald-600"></i>
+                Sinkronisasi Data Siswa, Rombel & Absensi (S / I / A)
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Terhubung ke aplikasi absensi
+                <a href="https://absen-smkassalaam-ijpl.vercel.app/" target="_blank" rel="noopener noreferrer" class="font-semibold text-emerald-700 hover:underline">
+                  absen-smkassalaam-ijpl.vercel.app
+                </a>
+                via Google Apps Script.
+              </p>
+            </div>
+            <a
+              href="https://absen-smkassalaam-ijpl.vercel.app/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 self-start sm:self-auto"
+            >
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              <span>Buka App Absen</span>
+            </a>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <input
+              id="absen-gas-url"
+              type="url"
+              value="${APP_STATE.absenSyncUrl}"
+              onchange="updateAbsenSyncUrl(this.value)"
+              placeholder="Tempel URL Web App Google Apps Script (https://script.google.com/macros/s/.../exec)"
+              class="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+            />
+            <button
+              type="button"
+              onclick="syncFromAbsenApp()"
+              ${APP_STATE.absenSyncLoading ? 'disabled' : ''}
+              class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+            >
+              <i data-lucide="refresh-cw" class="w-4 h-4 ${APP_STATE.absenSyncLoading ? 'animate-spin' : ''}"></i>
+              <span>${APP_STATE.absenSyncLoading ? 'Menarik Data...' : 'Tarik / Sinkron Data'}</span>
+            </button>
+          </div>
+          ${
+            APP_STATE.lastAbsenSync
+              ? `<p class="text-[11px] text-emerald-700 font-medium">Sinkronisasi terakhir: ${APP_STATE.lastAbsenSync}</p>`
+              : ''
+          }
         </div>
 
         ${
@@ -787,16 +978,18 @@
                     <th class="py-3 px-4">Nama Lengkap</th>
                     <th class="py-3 px-4">L/P</th>
                     <th class="py-3 px-4">Rombel</th>
+                    <th class="py-3 px-4 text-center">S / I / A</th>
                     <th class="py-3 px-4 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
                   ${
                     filteredSiswa.length === 0
-                      ? `<tr><td colspan="7" class="py-8 px-4 text-center text-xs text-slate-400">Belum ada data siswa.</td></tr>`
+                      ? `<tr><td colspan="8" class="py-8 px-4 text-center text-xs text-slate-400">Belum ada data siswa.</td></tr>`
                       : filteredSiswa
-                          .map(
-                            (s, idx) => `
+                          .map((s, idx) => {
+                            const abs = APP_STATE.dataWalas[s.nisn] || { sakit: 0, izin: 0, alpa: 0 };
+                            return `
                     <tr class="hover:bg-slate-50/70">
                       <td class="py-3 px-4 text-xs text-slate-500">${idx + 1}</td>
                       <td class="py-3 px-4 font-mono text-xs text-slate-600">${s.nisn}</td>
@@ -804,14 +997,15 @@
                       <td class="py-3 px-4 font-semibold text-slate-900">${s.nama}</td>
                       <td class="py-3 px-4 text-xs">${s.jk}</td>
                       <td class="py-3 px-4"><span class="px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold text-xs">${s.kelas}</span></td>
+                      <td class="py-3 px-4 text-center font-mono text-xs text-slate-600">${abs.sakit} / ${abs.izin} / ${abs.alpa}</td>
                       <td class="py-3 px-4 text-right">
                         <button onclick="deleteSiswa('${s.nisn}')" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer" title="Hapus Siswa">
                           <i data-lucide="trash-2" class="w-4 h-4"></i>
                         </button>
                       </td>
                     </tr>
-                  `
-                          )
+                  `;
+                          })
                           .join('')
                   }
                 </tbody>
