@@ -776,11 +776,14 @@
         APP_STATE.siswa = mappedSiswa.map(({ nisn, nipd, nama, jk, kelas }) => ({ nisn, nipd, nama, jk, kelas }));
       }
 
-      // Map id siswa -> nisn untuk keperluan agregasi absensi harian jika tabel absensi memakai student_id / siswa_id
+      // Map id, nis, dan nama siswa -> nisn untuk agregasi absensi 1 semester
       const idToNisn = {};
+      const nameToNisn = {};
       mappedSiswa.forEach((s) => {
         if (s._id) idToNisn[s._id] = s.nisn;
+        if (s.nipd && s.nipd !== '-') idToNisn[s.nipd] = s.nisn;
         idToNisn[s.nisn] = s.nisn;
+        if (s.nama) nameToNisn[s.nama.toLowerCase()] = s.nisn;
       });
 
       if (mappedRombels.length === 0 && APP_STATE.siswa.length > 0) {
@@ -804,43 +807,65 @@
         APP_STATE.rombels = mappedRombels;
       }
 
-      // Reset / update rekap S/I/A
+      // Reset / update rekap S/I/A (total kalkulasi 1 semester)
       const absenAgg = {};
+      APP_STATE.siswa.forEach((s) => {
+        absenAgg[s.nisn] = { sakit: 0, izin: 0, alpa: 0 };
+      });
       mappedSiswa.forEach((s) => {
         if (s.sakit || s.izin || s.alpa) {
           absenAgg[s.nisn] = { sakit: s.sakit, izin: s.izin, alpa: s.alpa };
         }
       });
 
+      let matchedRows = 0;
       (rawAbsensi || []).forEach((a) => {
-        const rawKey = String(a.nisn || a.NISN || a.student_id || a.siswa_id || '').trim();
-        const nisn = idToNisn[rawKey] || rawKey;
+        const rawKey = String(
+          a.nisn ?? a.NISN ?? a.student_nisn ?? a.student_id ?? a.siswa_id ?? a.id_siswa ?? a.nis ?? a.nipd ?? ''
+        ).trim();
+        const rawName = String(a.student_name ?? a.nama_siswa ?? a.nama ?? '').trim().toLowerCase();
+        const nisn = idToNisn[rawKey] || nameToNisn[rawName] || rawKey;
         if (!nisn) return;
 
         if (!absenAgg[nisn]) absenAgg[nisn] = { sakit: 0, izin: 0, alpa: 0 };
 
         // Jika format rekap (punya kolom sakit/izin/alpa numerik)
         if (a.sakit !== undefined || a.izin !== undefined || a.alpa !== undefined || a.alpha !== undefined) {
-          absenAgg[nisn].sakit += Math.max(0, parseInt(a.sakit ?? 0, 10) || 0);
-          absenAgg[nisn].izin += Math.max(0, parseInt(a.izin ?? 0, 10) || 0);
-          absenAgg[nisn].alpa += Math.max(0, parseInt(a.alpa ?? a.alpha ?? 0, 10) || 0);
+          const sVal = Math.max(0, parseInt(a.sakit ?? 0, 10) || 0);
+          const iVal = Math.max(0, parseInt(a.izin ?? 0, 10) || 0);
+          const aVal = Math.max(0, parseInt(a.alpa ?? a.alpha ?? 0, 10) || 0);
+          absenAgg[nisn].sakit += sVal;
+          absenAgg[nisn].izin += iVal;
+          absenAgg[nisn].alpa += aVal;
+          if (sVal || iVal || aVal) matchedRows++;
         } else {
-          // Jika format log harian (kolom status / keterangan: 'Sakit' | 'Izin' | 'Alpa')
-          const st = String(a.status || a.keterangan || a.jenis || a.type || '').trim().toLowerCase();
-          if (st.includes('sakit') || st.includes('sick') || st === 's') absenAgg[nisn].sakit += 1;
-          else if (st.includes('izin') || st.includes('permission') || st.includes('excused') || st === 'i') absenAgg[nisn].izin += 1;
-          else if (st.includes('alpa') || st.includes('alpha') || st.includes('absent') || st.includes('tanpa keterangan') || st === 'a') {
+          // Jika format log harian (kolom status / status_kehadiran / keterangan)
+          const st = String(
+            a.status ?? a.attendance_status ?? a.status_kehadiran ?? a.kehadiran ?? a.keterangan ?? a.ket ?? a.jenis ?? a.type ?? a.state ?? ''
+          )
+            .trim()
+            .toLowerCase();
+          if (st.includes('sakit') || st.includes('sick') || st === 's') {
+            absenAgg[nisn].sakit += 1;
+            matchedRows++;
+          } else if (st.includes('izin') || st.includes('ijin') || st.includes('permission') || st.includes('excused') || st === 'i') {
+            absenAgg[nisn].izin += 1;
+            matchedRows++;
+          } else if (st.includes('alpa') || st.includes('alpha') || st.includes('absent') || st.includes('tanpa keterangan') || st === 'a') {
             absenAgg[nisn].alpa += 1;
+            matchedRows++;
           }
         }
       });
 
       const absenKeys = Object.keys(absenAgg);
+      let nonZeroCount = 0;
       absenKeys.forEach((nisn) => {
         const d = ensureDataWalas(nisn);
         d.sakit = absenAgg[nisn].sakit;
         d.izin = absenAgg[nisn].izin;
         d.alpa = absenAgg[nisn].alpa;
+        if (d.sakit || d.izin || d.alpa) nonZeroCount++;
       });
 
       const nowLabel = new Date().toLocaleString('id-ID');
@@ -849,10 +874,18 @@
         localStorage.setItem('erapor_absen_last_sync', nowLabel);
       }
 
-      showToast(
-        `Sinkronisasi berhasil: ${APP_STATE.siswa.length} siswa, ${APP_STATE.rombels.length} rombel, ${absenKeys.length} rekap S/I/A.`,
-        'success'
-      );
+      if ((rawAbsensi || []).length > 0 && matchedRows === 0) {
+        const cols = Object.keys(rawAbsensi[0]).join(', ');
+        showToast(
+          `Data absensi tertarik (${rawAbsensi.length} baris), namun belum cocok. Kolom: ${cols}`,
+          'info'
+        );
+      } else {
+        showToast(
+          `Sinkronisasi berhasil: ${APP_STATE.siswa.length} siswa, ${APP_STATE.rombels.length} rombel, ${nonZeroCount} siswa punya catatan S/I/A (dari ${matchedRows} entri).`,
+          'success'
+        );
+      }
     }
 
     async function discoverSupabaseTables(baseUrl, anonKey) {
@@ -891,21 +924,34 @@
     async function fetchSupabaseTable(baseUrl, anonKey, tableName, required = false) {
       if (!tableName) return [];
       const cleanBase = baseUrl.replace(/\/+$/, '');
-      const res = await fetch(`${cleanBase}/rest/v1/${encodeURIComponent(tableName)}?select=*`, {
-        method: 'GET',
-        headers: {
-          apikey: anonKey,
-          Authorization: `Bearer ${anonKey}`,
-          'Content-Type': 'application/json',
-        },
-      });
-      if (!res.ok) {
-        if (!required && res.status === 404) return [];
-        const errText = await res.text().catch(() => '');
-        throw new Error(`Tabel "${tableName}" HTTP ${res.status}${errText ? ': ' + errText.slice(0, 80) : ''}`);
+      const pageSize = 1000;
+      let offset = 0;
+      let allRows = [];
+
+      while (true) {
+        const res = await fetch(`${cleanBase}/rest/v1/${encodeURIComponent(tableName)}?select=*`, {
+          method: 'GET',
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${anonKey}`,
+            'Content-Type': 'application/json',
+            Range: `${offset}-${offset + pageSize - 1}`,
+          },
+        });
+        if (!res.ok) {
+          if (!required && (res.status === 404 || res.status === 416)) break;
+          if (res.status === 416 && offset > 0) break;
+          const errText = await res.text().catch(() => '');
+          throw new Error(`Tabel "${tableName}" HTTP ${res.status}${errText ? ': ' + errText.slice(0, 80) : ''}`);
+        }
+        const json = await res.json();
+        if (!Array.isArray(json) || json.length === 0) break;
+        allRows = allRows.concat(json);
+        if (json.length < pageSize) break;
+        offset += pageSize;
       }
-      const json = await res.json();
-      return Array.isArray(json) ? json : [];
+
+      return allRows;
     }
 
     async function syncFromAbsenApp() {
