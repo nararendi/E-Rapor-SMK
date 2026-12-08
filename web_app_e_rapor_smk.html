@@ -183,40 +183,6 @@
         </button>
       </form>
 
-      <!-- Quick Demo Login -->
-      <div class="mt-6 pt-5 border-t border-slate-200">
-        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-500"></i>
-          Uji Coba Cepat (Akun Demo):
-        </p>
-        <div class="grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onclick="fillDemoAccount('admin', 'admin123', 'Admin Kurikulum')"
-            class="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-600 hover:bg-emerald-50/70 text-left transition cursor-pointer group"
-          >
-            <p class="text-xs font-bold text-slate-800 group-hover:text-emerald-800">Admin</p>
-            <p class="text-[11px] text-slate-500 truncate">Kurikulum</p>
-          </button>
-          <button
-            type="button"
-            onclick="fillDemoAccount('guru.bind', 'guru123', 'Guru B. Indonesia')"
-            class="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-600 hover:bg-emerald-50/70 text-left transition cursor-pointer group"
-          >
-            <p class="text-xs font-bold text-slate-800 group-hover:text-emerald-800">Guru Mapel</p>
-            <p class="text-[11px] text-slate-500 truncate">B. Indonesia</p>
-          </button>
-          <button
-            type="button"
-            onclick="fillDemoAccount('walas10', 'walas123', 'Wali Kelas & Mapel')"
-            class="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-600 hover:bg-emerald-50/70 text-left transition cursor-pointer group"
-          >
-            <p class="text-xs font-bold text-slate-800 group-hover:text-emerald-800">Wali Kelas</p>
-            <p class="text-[11px] text-slate-500 truncate">+ Setoran Nilai</p>
-          </button>
-        </div>
-      </div>
-
       <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
         <span>Sistem Penilaian e-Rapor SMK</span>
         <span>Versi 2026.1</span>
@@ -354,192 +320,33 @@
     let APP_STATE = {
       inputLocked: false,
       masterTab: 'siswa', // 'siswa' | 'guru' | 'rombel'
-      selectedRombelFilter: 'X RPL 1',
-      selectedLegerKelas: 'X RPL 1',
+      selectedRombelFilter: 'SEMUA',
+      selectedLegerKelas: '',
       searchQuery: '',
       schoolConfig: {
-        namaSekolah: 'SMK ASSALAAM BANDUNG',
-        npsn: '20219145',
-        alamat: 'JL. Situtarate-Cibaduyut',
-        kotaRapor: 'Bandung',
-        tanggalRapor: '22 Desember 2025',
-        namaKepsek: 'H.M Luthfi Almanfaluthi S.T, M.Pd.',
-        nipKepsek: '-',
+        namaSekolah: '',
+        npsn: '',
+        alamat: '',
+        kotaRapor: '',
+        tanggalRapor: '',
+        namaKepsek: '',
+        nipKepsek: '',
         kkmDefault: 75,
       },
-      rombels: [
-        { id: 'R01', nama: 'X RPL 1', tingkat: 'X', fase: 'E', jurusan: 'Rekayasa Perangkat Lunak', walas: 'Ute Juli Kurnia, S.T.,Gr.', jmlSiswa: 36 },
-        { id: 'R02', nama: 'X RPL 2', tingkat: 'X', fase: 'E', jurusan: 'Rekayasa Perangkat Lunak', walas: 'Siti Nurhaliza, S.Pd.', jmlSiswa: 36 },
-        { id: 'R03', nama: 'XI TKJ 1', tingkat: 'XI', fase: 'F', jurusan: 'Teknik Komputer & Jaringan', walas: 'Budi Santoso, M.Kom.', jmlSiswa: 35 },
-      ],
-      siswa: [
-        { nisn: '0084912301', nipd: '262710001', nama: 'Ahmad Zaki Alfarizi', jk: 'L', kelas: 'X RPL 1' },
-        { nisn: '0084912302', nipd: '262710002', nama: 'Aisyah Putri Ramadhani', jk: 'P', kelas: 'X RPL 1' },
-        { nisn: '0084912303', nipd: '262710003', nama: 'Bagas Pratama Nugraha', jk: 'L', kelas: 'X RPL 1' },
-        { nisn: '0084912304', nipd: '262710004', nama: 'Citra Dewi Lestari', jk: 'P', kelas: 'X RPL 1' },
-        { nisn: '0084912305', nipd: '262710005', nama: 'Dimas Saputra Wijaya', jk: 'L', kelas: 'X RPL 2' },
-        { nisn: '0074912306', nipd: '252611014', nama: 'Fajar Maulana Sidik', jk: 'L', kelas: 'XI TKJ 1' },
-      ],
-      guru: [
-        { id: 'G01', nuptk: '4538765666130012', nama: 'Siti Nurhaliza, S.Pd.', username: 'guru.bind', role: 'Guru Mapel & Walas', walas: 'X RPL 2' },
-        { id: 'G02', nuptk: '7841762663200042', nama: 'Ute Juli Kurnia, S.T.,Gr.', username: 'walas10', role: 'Wali Kelas & Mapel', walas: 'X RPL 1' },
-        { id: 'G03', nuptk: '1945768669210033', nama: 'Rina Marlina, S.Kom.', username: 'guru01', role: 'Guru Mapel', walas: '-' },
-        { id: 'G04', nuptk: '6150760661120008', nama: 'Budi Santoso, M.Kom.', username: 'budi.sk', role: 'Wali Kelas & Mapel', walas: 'XI TKJ 1' },
-      ],
-      ploting: [
-        // Kelompok Umum
-        { id: 'P01', kelas: 'X RPL 1', kode: 'PABP', mapel: 'Pendidikan Agama dan Budi Pekerti', kelompok: 'Umum', guru: 'Ust. Ridwan Kamil, S.Ag.', statusNilai: 'Disetor' },
-        { id: 'P02', kelas: 'X RPL 1', kode: 'PPKN', mapel: 'Pendidikan Pancasila dan Kewarganegaraan', kelompok: 'Umum', guru: 'Dra. Hj. Ratna Dewi', statusNilai: 'Disetor' },
-        { id: 'P03', kelas: 'X RPL 1', kode: 'BIND', mapel: 'Bahasa Indonesia', kelompok: 'Umum', guru: 'Siti Nurhaliza, S.Pd.', statusNilai: 'Disetor' },
-        { id: 'P04', kelas: 'X RPL 1', kode: 'PJOK', mapel: 'Pendidikan Jasmani, Olahraga dan Kesehatan', kelompok: 'Umum', guru: 'Rizky Ramadhan, S.Pd.', statusNilai: 'Disetor' },
-        { id: 'P05', kelas: 'X RPL 1', kode: 'SEJ', mapel: 'Sejarah Indonesia', kelompok: 'Umum', guru: 'Hendra Gunawan, S.Pd.', statusNilai: 'Disetor' },
-        { id: 'P06', kelas: 'X RPL 1', kode: 'SBK', mapel: 'Seni Budaya', kelompok: 'Umum', guru: 'Nadia Putri, S.Sn.', statusNilai: 'Disetor' },
-        // Muatan Lokal
-        { id: 'P07', kelas: 'X RPL 1', kode: 'QUR', mapel: 'Al Quran', kelompok: 'Muatan Lokal', guru: 'Ust. Ridwan Kamil, S.Ag.', statusNilai: 'Disetor' },
-        { id: 'P08', kelas: 'X RPL 1', kode: 'TKJP', mapel: 'TKJ Plus', kelompok: 'Muatan Lokal', guru: 'Budi Santoso, M.Kom.', statusNilai: 'Disetor' },
-        { id: 'P09', kelas: 'X RPL 1', kode: 'ASSL', mapel: 'Keassalamaan', kelompok: 'Muatan Lokal', guru: 'Ust. Ahmad Fauzi, S.Ag.', statusNilai: 'Disetor' },
-        { id: 'P10', kelas: 'X RPL 1', kode: 'BARB', mapel: 'Bahasa Arab', kelompok: 'Muatan Lokal', guru: 'Ust. Salman Alfarisi, Lc.', statusNilai: 'Disetor' },
-        // Mata Pelajaran Kejuruan
-        { id: 'P11', kelas: 'X RPL 1', kode: 'MTK', mapel: 'Matematika', kelompok: 'Mata Pelajaran Kejuruan', guru: 'Dra. Hj. Yanti Suryanti', statusNilai: 'Disetor' },
-        { id: 'P12', kelas: 'X RPL 1', kode: 'BING', mapel: 'Bahasa Inggris dan Bahasa Asing Lainnya', kelompok: 'Mata Pelajaran Kejuruan', guru: 'Dian Anggraini, S.Pd.', statusNilai: 'Disetor' },
-        { id: 'P13', kelas: 'X RPL 1', kode: 'INF', mapel: 'Informatika', kelompok: 'Mata Pelajaran Kejuruan', guru: 'Rina Marlina, S.Kom.', statusNilai: 'Disetor' },
-        { id: 'P14', kelas: 'X RPL 1', kode: 'IPAS', mapel: 'Project IPAS', kelompok: 'Mata Pelajaran Kejuruan', guru: 'Sri Wahyuni, S.Si.', statusNilai: 'Disetor' },
-        // Dasar-Dasar Kejuruan
-        { id: 'P15', kelas: 'X RPL 1', kode: 'DDK1', mapel: 'Wawasan Dunia Kerja Bidang Pengembangan Perangkat Lunak dan Gim', kelompok: 'Dasar-Dasar Kejuruan', guru: 'Ute Juli Kurnia, S.T.,Gr.', statusNilai: 'Disetor' },
-        { id: 'P16', kelas: 'X RPL 1', kode: 'DDK2', mapel: 'Kecakapan Kerja Dasar (Basic Job Skills), K3, dan Budaya Kerja', kelompok: 'Dasar-Dasar Kejuruan', guru: 'Ute Juli Kurnia, S.T.,Gr.', statusNilai: 'Disetor' },
-        { id: 'P17', kelas: 'X RPL 1', kode: 'DDK3', mapel: 'Pemrograman Terstruktur', kelompok: 'Dasar-Dasar Kejuruan', guru: 'Ute Juli Kurnia, S.T.,Gr.', statusNilai: 'Disetor' },
-        // Kelas Lain
-        { id: 'P18', kelas: 'X RPL 2', kode: 'BIND', mapel: 'Bahasa Indonesia', kelompok: 'Umum', guru: 'Siti Nurhaliza, S.Pd.', statusNilai: 'Draft' },
-        { id: 'P19', kelas: 'XI TKJ 1', kode: 'BIND', mapel: 'Bahasa Indonesia', kelompok: 'Umum', guru: 'Siti Nurhaliza, S.Pd.', statusNilai: 'Belum Setor' },
-      ],
-      legerSample: {
-        'X RPL 1': [
-          { nisn: '0084912301', nama: 'Ahmad Zaki Alfarizi', pabp: 88, bind: 85, mtk: 82, bing: 84, prog: 90, s: 1, i: 0, a: 0 },
-          { nisn: '0084912302', nama: 'Aisyah Putri Ramadhani', pabp: 92, bind: 91, mtk: 89, bing: 90, prog: 94, s: 0, i: 0, a: 0 },
-          { nisn: '0084912303', nama: 'Bagas Pratama Nugraha', pabp: 80, bind: 78, mtk: 76, bing: 79, prog: 78, s: 2, i: 1, a: 0 },
-          { nisn: '0084912304', nama: 'Citra Dewi Lestari', pabp: 87, bind: 88, mtk: 84, bing: 86, prog: 88, s: 0, i: 1, a: 0 },
-        ],
-        'X RPL 2': [
-          { nisn: '0084912305', nama: 'Dimas Saputra Wijaya', pabp: 84, bind: 81, mtk: 78, bing: 80, prog: 85, s: 1, i: 1, a: 0 },
-        ],
-        'XI TKJ 1': [
-          { nisn: '0074912306', nama: 'Fajar Maulana Sidik', pabp: 86, bind: 83, mtk: 80, bing: 82, prog: 89, s: 0, i: 0, a: 0 },
-        ],
-      },
+      rombels: [],
+      siswa: [],
+      guru: [],
+      ploting: [],
+      legerSample: {},
       // State khusus Modul Guru Mata Pelajaran
-      selectedGuruPlotingId: 'P03',
-      tpList: [
-        { id: 'TP_BIND_1', mapel: 'Bahasa Indonesia', kelas: 'X RPL 1', kode: 'TP.1', deskripsi: 'Mengevaluasi informasi dari teks laporan hasil observasi secara kritis' },
-        { id: 'TP_BIND_2', mapel: 'Bahasa Indonesia', kelas: 'X RPL 1', kode: 'TP.2', deskripsi: 'Menyusun teks eksposisi dan anekdot dengan struktur kebahasaan yang tepat' },
-        { id: 'TP_BIND_3', mapel: 'Bahasa Indonesia', kelas: 'X RPL 2', kode: 'TP.1', deskripsi: 'Mengevaluasi informasi dari teks laporan hasil observasi secara kritis' },
-        { id: 'TP_BIND_4', mapel: 'Bahasa Indonesia', kelas: 'XI TKJ 1', kode: 'TP.1', deskripsi: 'Menganalisis struktur dan kaidah kebahasaan teks prosedur kompleks' },
-        { id: 'TP1', mapel: 'Pemrograman Terstruktur', kelas: 'X RPL 1', kode: 'TP.1', deskripsi: 'Menerapkan alur logika pemrograman komputer dan algoritma dasar' },
-        { id: 'TP2', mapel: 'Pemrograman Terstruktur', kelas: 'X RPL 1', kode: 'TP.2', deskripsi: 'Menerapkan struktur kontrol percabangan dan perulangan dalam bahasa pemrograman' },
-        { id: 'TP3', mapel: 'Pemrograman Terstruktur', kelas: 'X RPL 1', kode: 'TP.3', deskripsi: 'Mengimplementasikan penggunaan array dan fungsi modular dalam aplikasi sederhana' },
-      ],
+      selectedGuruPlotingId: '',
+      tpList: [],
       // Key: "Kelas|Nama Mapel" -> Terhubung langsung dengan Setoran Nilai Wali Kelas!
-      nilaiGuru: {
-        'X RPL 1|Bahasa Indonesia': [
-          { nisn: '0084912301', nama: 'Ahmad Zaki Alfarizi', nilai: 85, tercapai: ['TP_BIND_1', 'TP_BIND_2'], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang baik dalam mengevaluasi informasi dari teks laporan hasil observasi secara kritis dan menyusun teks eksposisi dengan struktur yang tepat.' },
-          { nisn: '0084912302', nama: 'Aisyah Putri Ramadhani', nilai: 91, tercapai: ['TP_BIND_1', 'TP_BIND_2'], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang sangat baik dalam mengevaluasi informasi dari teks laporan hasil observasi secara kritis dan menyusun teks eksposisi dengan struktur yang tepat.' },
-          { nisn: '0084912303', nama: 'Bagas Pratama Nugraha', nilai: 78, tercapai: ['TP_BIND_1'], bimbingan: ['TP_BIND_2'], deskripsi: 'Menunjukkan penguasaan yang cukup baik dalam mengevaluasi informasi dari teks laporan hasil observasi; perlu bimbingan dalam menyusun teks eksposisi.' },
-          { nisn: '0084912304', nama: 'Citra Dewi Lestari', nilai: 88, tercapai: ['TP_BIND_1', 'TP_BIND_2'], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang baik dalam mengevaluasi informasi dari teks laporan hasil observasi secara kritis dan menyusun teks eksposisi dengan struktur yang tepat.' },
-        ],
-        'X RPL 1|Pemrograman Terstruktur': [
-          { nisn: '0084912301', nama: 'Ahmad Zaki Alfarizi', nilai: 90, tercapai: ['TP1', 'TP2', 'TP3'], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang sangat baik dalam menerapkan alur logika pemrograman komputer, struktur kontrol percabangan dan perulangan, serta penggunaan array dan fungsi modular.' },
-          { nisn: '0084912302', nama: 'Aisyah Putri Ramadhani', nilai: 94, tercapai: ['TP1', 'TP2', 'TP3'], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang sangat baik dalam menerapkan alur logika pemrograman komputer, struktur kontrol percabangan dan perulangan, serta penggunaan array dan fungsi modular.' },
-          { nisn: '0084912303', nama: 'Bagas Pratama Nugraha', nilai: 78, tercapai: ['TP1', 'TP2'], bimbingan: ['TP3'], deskripsi: 'Menunjukkan penguasaan yang baik dalam menerapkan alur logika pemrograman komputer dan struktur kontrol percabangan; perlu bimbingan dalam mengimplementasikan penggunaan array dan fungsi modular.' },
-          { nisn: '0084912304', nama: 'Citra Dewi Lestari', nilai: 88, tercapai: ['TP1', 'TP2', 'TP3'], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang baik dalam menerapkan alur logika pemrograman komputer, struktur kontrol percabangan dan perulangan, serta penggunaan array dan fungsi modular.' },
-        ],
-        'X RPL 1|Pendidikan Agama dan Budi Pekerti': [
-          { nisn: '0084912301', nama: 'Ahmad Zaki Alfarizi', nilai: 88, tercapai: [], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang baik dalam memahami nilai-nilai keimanan, akhlak mulia, dan bacaan Al-Qur’an sesuai kaidah tajwid.' },
-          { nisn: '0084912302', nama: 'Aisyah Putri Ramadhani', nilai: 92, tercapai: [], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang sangat baik dalam memahami nilai-nilai keimanan, akhlak mulia, dan hafalan ayat pilihan.' },
-          { nisn: '0084912303', nama: 'Bagas Pratama Nugraha', nilai: 80, tercapai: [], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang baik dalam menerapkan perilaku jujur dan disiplin dalam kehidupan sehari-hari.' },
-          { nisn: '0084912304', nama: 'Citra Dewi Lestari', nilai: 87, tercapai: [], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang baik dalam memahami hukum bacaan tajwid dan adab pergaulan remaja.' },
-        ],
-        'X RPL 1|Matematika': [
-          { nisn: '0084912301', nama: 'Ahmad Zaki Alfarizi', nilai: 82, tercapai: [], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang baik dalam menyelesaikan masalah eksponen, logaritma, dan barisan aritmetika.' },
-          { nisn: '0084912302', nama: 'Aisyah Putri Ramadhani', nilai: 89, tercapai: [], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang baik dalam menyelesaikan sistem persamaan linear tiga variabel dan trigonometri dasar.' },
-          { nisn: '0084912303', nama: 'Bagas Pratama Nugraha', nilai: 76, tercapai: [], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang cukup baik dalam operasi bilangan berpangkat; perlu latihan tambahan pada soal cerita SPLTV.' },
-          { nisn: '0084912304', nama: 'Citra Dewi Lestari', nilai: 84, tercapai: [], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang baik dalam menganalisis pola barisan dan deret bilangan.' },
-        ],
-        'X RPL 2|Bahasa Indonesia': [
-          { nisn: '0084912305', nama: 'Dimas Saputra Wijaya', nilai: 81, tercapai: ['TP_BIND_3'], bimbingan: [], deskripsi: 'Menunjukkan penguasaan yang baik dalam mengevaluasi informasi dari teks laporan hasil observasi secara kritis.' },
-        ],
-      },
+      nilaiGuru: {},
       // State khusus Modul Wali Kelas (Setoran Nilai + Absensi + Ekskul + Kokurikuler + Cetak Rapor)
-      selectedWalasMapel: 'Bahasa Indonesia',
-      selectedCetakNisn: '0084912301',
-      dataWalas: {
-        '0084912301': {
-          sakit: 1,
-          izin: 0,
-          alpa: 0,
-          kokurikuler: 'Peserta didik menunjukkan kolaborasi yang baik dalam proyek Penguatan Profil Pelajar Pancasila bertema Kebekerjaan dan Budaya Kerja Industri.',
-          ekskul1: 'Pramuka Wajib',
-          pred1: 'Sangat Baik',
-          ket1: 'Aktif mengikuti latihan rutin dan kegiatan kepramukaan.',
-          ekskul2: 'Coding Club RPL',
-          pred2: 'Baik',
-          ket2: 'Berpartisipasi aktif dalam pengembangan proyek web sekolah.',
-          ekskul3: '-',
-          pred3: '-',
-          ket3: '-',
-          catatan: 'Pertahankan prestasi akademik dan keaktifanmu dalam kegiatan praktik pemrograman di laboratorium.',
-          statusNaik: 'Naik ke Kelas XI',
-        },
-        '0084912302': {
-          sakit: 0,
-          izin: 0,
-          alpa: 0,
-          kokurikuler: 'Sangat aktif memimpin diskusi kelompok dan mampu mempresentasikan hasil proyek kokurikuler dengan percaya diri.',
-          ekskul1: 'Pramuka Wajib',
-          pred1: 'Sangat Baik',
-          ket1: 'Aktif mengikuti latihan rutin dan kegiatan kepramukaan.',
-          ekskul2: 'Karya Ilmiah Remaja',
-          pred2: 'Sangat Baik',
-          ket2: 'Menunjukkan kemampuan analisis dan penulisan karya ilmiah yang sangat baik.',
-          ekskul3: '-',
-          pred3: '-',
-          ket3: '-',
-          catatan: 'Sangat tekun, disiplin, dan menjadi teladan bagi teman-teman sekelas. Terus kembangkan potensimu.',
-          statusNaik: 'Naik ke Kelas XI',
-        },
-        '0084912303': {
-          sakit: 2,
-          izin: 1,
-          alpa: 0,
-          kokurikuler: 'Mampu bekerja sama dengan baik dalam tim proyek kokurikuler serta menyelesaikan tugas sesuai jadwal.',
-          ekskul1: 'Pramuka Wajib',
-          pred1: 'Baik',
-          ket1: 'Mengikuti kegiatan latihan kepramukaan dengan tertib.',
-          ekskul2: 'Futsal',
-          pred2: 'Baik',
-          ket2: 'Menunjukkan sportivitas dan kekompakan tim saat latihan.',
-          ekskul3: '-',
-          pred3: '-',
-          ket3: '-',
-          catatan: 'Tingkatkan fokus belajar terutama pada materi praktik pemrograman dan manajemen waktu saat mengerjakan tugas.',
-          statusNaik: 'Naik ke Kelas XI',
-        },
-        '0084912304': {
-          sakit: 0,
-          izin: 1,
-          alpa: 0,
-          kokurikuler: 'Menunjukkan kepedulian sosial dan kreativitas tinggi dalam kegiatan proyek kolaborasi lintas mata pelajaran.',
-          ekskul1: 'Pramuka Wajib',
-          pred1: 'Baik',
-          ket1: 'Mengikuti kegiatan latihan kepramukaan dengan baik.',
-          ekskul2: 'Palang Merah Remaja',
-          pred2: 'Sangat Baik',
-          ket2: 'Sigap dan terampil dalam kegiatan pertolongan pertama di sekolah.',
-          ekskul3: '-',
-          pred3: '-',
-          ket3: '-',
-          catatan: 'Perkembangan belajar sangat stabil dan memiliki kepedulian sosial yang tinggi di lingkungan kelas.',
-          statusNaik: 'Naik ke Kelas XI',
-        },
-      },
+      selectedWalasMapel: '',
+      selectedCetakNisn: '',
+      dataWalas: {},
     };
 
     // Menu per Sesi Peran
@@ -566,41 +373,16 @@
       ],
     };
 
-    // Database Pengguna Simulasi (Mendukung Sesi Ganda: Guru Mapel & Wali Kelas)
+    // Akun Administrator Default
     const USERS_DB = {
       admin: {
         password: 'admin123',
-        nama: 'H. Ahmad Fauzi, S.Pd., M.M.',
-        initials: 'AF',
+        nama: 'Administrator Kurikulum',
+        initials: 'AD',
         roles: ['admin'],
         defaultSession: 'admin',
         walasKelas: null,
         mapelAmpu: [],
-      },
-      'guru.bind': {
-        password: 'guru123',
-        nama: 'Siti Nurhaliza, S.Pd.',
-        initials: 'SN',
-        roles: ['guru', 'walas'],
-        defaultSession: 'guru',
-        walasKelas: 'X RPL 2',
-        mapelAmpu: [
-          { plotingId: 'P03', kelas: 'X RPL 1', mapel: 'Bahasa Indonesia' },
-          { plotingId: 'P18', kelas: 'X RPL 2', mapel: 'Bahasa Indonesia' },
-          { plotingId: 'P19', kelas: 'XI TKJ 1', mapel: 'Bahasa Indonesia' },
-        ],
-      },
-      walas10: {
-        password: 'walas123',
-        nama: 'Ute Juli Kurnia, S.T.,Gr.',
-        initials: 'UJ',
-        roles: ['walas', 'guru'],
-        defaultSession: 'walas',
-        walasKelas: 'X RPL 1',
-        mapelAmpu: [
-          { plotingId: 'P17', kelas: 'X RPL 1', mapel: 'Pemrograman Terstruktur' },
-          { plotingId: 'P15', kelas: 'X RPL 1', mapel: 'Wawasan Dunia Kerja Bidang Pengembangan Perangkat Lunak dan Gim' },
-        ],
       },
     };
 
@@ -634,13 +416,6 @@
         toast.classList.add('opacity-0', '-translate-y-2');
         setTimeout(() => toast.remove(), 300);
       }, 3500);
-    }
-
-    // Fungsi Isi Otomatis Akun Demo
-    function fillDemoAccount(username, password, label) {
-      document.getElementById('username').value = username;
-      document.getElementById('password').value = password;
-      showToast(`Akun demo ${label} diisikan. Klik "Masuk ke Aplikasi Rapor".`, 'info');
     }
 
     // Toggle Lihat / Sembunyikan Password
@@ -685,7 +460,7 @@
 
         const user = USERS_DB[username];
         if (!user || user.password !== password) {
-          showToast('Username atau kata sandi tidak sesuai. Coba gunakan tombol akun demo di bawah.', 'error');
+          showToast('Username atau kata sandi tidak sesuai.', 'error');
           return;
         }
 
@@ -1016,9 +791,12 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
-                  ${filteredSiswa
-                    .map(
-                      (s, idx) => `
+                  ${
+                    filteredSiswa.length === 0
+                      ? `<tr><td colspan="7" class="py-8 px-4 text-center text-xs text-slate-400">Belum ada data siswa.</td></tr>`
+                      : filteredSiswa
+                          .map(
+                            (s, idx) => `
                     <tr class="hover:bg-slate-50/70">
                       <td class="py-3 px-4 text-xs text-slate-500">${idx + 1}</td>
                       <td class="py-3 px-4 font-mono text-xs text-slate-600">${s.nisn}</td>
@@ -1033,8 +811,9 @@
                       </td>
                     </tr>
                   `
-                    )
-                    .join('')}
+                          )
+                          .join('')
+                  }
                 </tbody>
               </table>
             </div>
@@ -1078,9 +857,12 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
-                  ${filteredGuru
-                    .map(
-                      (g) => `
+                  ${
+                    filteredGuru.length === 0
+                      ? `<tr><td colspan="5" class="py-8 px-4 text-center text-xs text-slate-400">Belum ada data guru & PTK.</td></tr>`
+                      : filteredGuru
+                          .map(
+                            (g) => `
                     <tr class="hover:bg-slate-50/70">
                       <td class="py-3 px-4 font-mono text-xs text-slate-500">${g.nuptk}</td>
                       <td class="py-3 px-4 font-semibold text-slate-900">${g.nama}</td>
@@ -1089,8 +871,9 @@
                       <td class="py-3 px-4 text-xs font-bold">${g.walas}</td>
                     </tr>
                   `
-                    )
-                    .join('')}
+                          )
+                          .join('')
+                  }
                 </tbody>
               </table>
             </div>
@@ -1099,9 +882,12 @@
             : `
           <!-- Tabel Rombongan Belajar -->
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-            ${APP_STATE.rombels
-              .map(
-                (r) => `
+            ${
+              APP_STATE.rombels.length === 0
+                ? `<div class="md:col-span-3 bg-white p-8 rounded-2xl border border-slate-200 text-center text-xs text-slate-400">Belum ada data rombongan belajar.</div>`
+                : APP_STATE.rombels
+                    .map(
+                      (r) => `
               <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                 <div class="flex items-center justify-between mb-2">
                   <span class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 font-bold text-xs">${r.nama}</span>
@@ -1114,8 +900,9 @@
                 </div>
               </div>
             `
-              )
-              .join('')}
+                    )
+                    .join('')
+            }
           </div>
         `
         }
@@ -1235,9 +1022,12 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100 text-slate-700">
-                ${list
-                  .map(
-                    (p) => `
+                ${
+                  list.length === 0
+                    ? `<tr><td colspan="7" class="py-8 px-4 text-center text-xs text-slate-400">Belum ada data mata pelajaran & ploting guru.</td></tr>`
+                    : list
+                        .map(
+                          (p) => `
                   <tr class="hover:bg-slate-50/70">
                     <td class="py-3 px-4 font-bold text-slate-900">${p.kelas}</td>
                     <td class="py-3 px-4 font-mono text-xs text-slate-500">${p.kode}</td>
@@ -1262,8 +1052,9 @@
                     </td>
                   </tr>
                 `
-                  )
-                  .join('')}
+                        )
+                        .join('')
+                }
               </tbody>
             </table>
           </div>
@@ -1347,10 +1138,13 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100 text-slate-700">
-                ${rows
-                  .map((r, i) => {
-                    const avg = ((r.pabp + r.bind + r.mtk + r.bing + r.prog) / 5).toFixed(1);
-                    return `
+                ${
+                  rows.length === 0
+                    ? `<tr><td colspan="10" class="py-8 px-4 text-center text-xs text-slate-400">Belum ada data leger nilai.</td></tr>`
+                    : rows
+                        .map((r, i) => {
+                          const avg = ((r.pabp + r.bind + r.mtk + r.bing + r.prog) / 5).toFixed(1);
+                          return `
                     <tr class="hover:bg-slate-50">
                       <td class="py-3 px-4">${i + 1}</td>
                       <td class="py-3 px-4 font-mono text-slate-500">${r.nisn}</td>
@@ -1364,8 +1158,9 @@
                       <td class="py-3 px-4 text-center font-mono">${r.s} / ${r.i} / ${r.a}</td>
                     </tr>
                   `;
-                  })
-                  .join('')}
+                        })
+                        .join('')
+                }
               </tbody>
             </table>
           </div>
@@ -1456,7 +1251,7 @@
         found = ampuList[0];
         APP_STATE.selectedGuruPlotingId = found.plotingId;
       }
-      return found || { plotingId: 'P03', kelas: 'X RPL 1', mapel: 'Bahasa Indonesia' };
+      return found || { plotingId: '', kelas: '-', mapel: '-' };
     }
 
     function changeGuruPloting(plotingId) {
@@ -1819,7 +1614,7 @@
     // MODUL WALI KELAS 1, 2, 3: SETORAN NILAI MAPEL, ABSENSI, EKSKUL & KOKURIKULER
     // =========================================================================
     function getWalasKelasAktif() {
-      return (currentUser && currentUser.walasKelas) || 'X RPL 1';
+      return (currentUser && currentUser.walasKelas) || '';
     }
 
     function ensureDataWalas(nisn) {
@@ -2125,6 +1920,15 @@
       const siswaKelas = APP_STATE.siswa.filter((s) => s.kelas === kelas);
       const selectedSiswa =
         siswaKelas.find((s) => s.nisn === APP_STATE.selectedCetakNisn) || siswaKelas[0];
+
+      if (!selectedSiswa) {
+        return `
+          <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+            Belum ada data peserta didik pada kelas ini untuk dicetak.
+          </div>
+        `;
+      }
+
       APP_STATE.selectedCetakNisn = selectedSiswa.nisn;
 
       const cfg = APP_STATE.schoolConfig;
@@ -2176,7 +1980,7 @@
             </div>
             <div class="pt-4 sm:pt-5">
               <span class="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-medium">
-                Template Resmi: <strong>SMK Assalaam Bandung (A4 Portrait • Arial)</strong>
+                Format Rapor: <strong>A4 Portrait • Arial</strong>
               </span>
             </div>
           </div>
@@ -2396,6 +2200,29 @@
       `;
 
       if (roleKey === 'admin') {
+        const totalSiswa = APP_STATE.siswa.length;
+        const totalRombel = APP_STATE.rombels.length;
+        const totalGuru = APP_STATE.guru.length;
+        const totalPloting = APP_STATE.ploting.length;
+        const totalDisetor = APP_STATE.ploting.filter((p) => p.statusNilai === 'Disetor' || p.statusNilai === 'Selesai').length;
+        const progresPersen = totalPloting === 0 ? 0 : Math.round((totalDisetor / totalPloting) * 100);
+
+        const monitoringRows = APP_STATE.rombels.map((r) => {
+          const mapelKelas = APP_STATE.ploting.filter((p) => p.kelas === r.nama);
+          const selesai = mapelKelas.filter((p) => p.statusNilai === 'Disetor' || p.statusNilai === 'Selesai').length;
+          const pct = mapelKelas.length === 0 ? 0 : Math.round((selesai / mapelKelas.length) * 100);
+          const siap = mapelKelas.length > 0 && selesai === mapelKelas.length;
+          return {
+            kelas: r.nama,
+            walas: r.walas,
+            selesai,
+            total: mapelKelas.length,
+            pct,
+            siap,
+          };
+        });
+        const rombelSiap = monitoringRows.filter((m) => m.siap).length;
+
         return `
           ${heroBannerHTML}
 
@@ -2406,25 +2233,25 @@
                 <span class="text-xs font-semibold uppercase">Total Siswa Aktif</span>
                 <i data-lucide="users" class="w-4 h-4 text-emerald-600"></i>
               </div>
-              <p class="text-2xl font-extrabold text-slate-900">864</p>
-              <p class="text-xs text-slate-500 mt-1">Tersebar di 24 Rombel (X, XI, XII)</p>
+              <p class="text-2xl font-extrabold text-slate-900">${totalSiswa}</p>
+              <p class="text-xs text-slate-500 mt-1">Tersebar di ${totalRombel} Rombel</p>
             </div>
             <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
               <div class="flex items-center justify-between text-slate-500 mb-2">
                 <span class="text-xs font-semibold uppercase">Guru Pengampu</span>
                 <i data-lucide="user-check" class="w-4 h-4 text-sky-600"></i>
               </div>
-              <p class="text-2xl font-extrabold text-slate-900">52</p>
-              <p class="text-xs text-emerald-600 font-medium mt-1">48 Guru sudah login</p>
+              <p class="text-2xl font-extrabold text-slate-900">${totalGuru}</p>
+              <p class="text-xs text-slate-500 font-medium mt-1">Terdaftar pada data master</p>
             </div>
             <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
               <div class="flex items-center justify-between text-slate-500 mb-2">
                 <span class="text-xs font-semibold uppercase">Progres Nilai Masuk</span>
                 <i data-lucide="bar-chart-3" class="w-4 h-4 text-amber-500"></i>
               </div>
-              <p class="text-2xl font-extrabold text-slate-900">78%</p>
+              <p class="text-2xl font-extrabold text-slate-900">${progresPersen}%</p>
               <div class="w-full bg-slate-100 h-2 rounded-full mt-2 overflow-hidden">
-                <div class="bg-emerald-600 h-full rounded-full" style="width: 78%"></div>
+                <div class="bg-emerald-600 h-full rounded-full" style="width: ${progresPersen}%"></div>
               </div>
             </div>
             <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
@@ -2432,7 +2259,7 @@
                 <span class="text-xs font-semibold uppercase">Rapor Siap Cetak</span>
                 <i data-lucide="printer" class="w-4 h-4 text-purple-600"></i>
               </div>
-              <p class="text-2xl font-extrabold text-slate-900">14 / 24</p>
+              <p class="text-2xl font-extrabold text-slate-900">${rombelSiap} / ${totalRombel}</p>
               <p class="text-xs text-slate-500 mt-1">Kelas selesai 100% nilai</p>
             </div>
           </div>
@@ -2461,42 +2288,28 @@
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100 text-slate-700">
+                  ${
+                    monitoringRows.length === 0
+                      ? `<tr><td colspan="5" class="py-8 px-4 text-center text-xs text-slate-400">Belum ada data rombel/kelas.</td></tr>`
+                      : monitoringRows
+                          .map(
+                            (m) => `
                   <tr>
-                    <td class="py-3 px-4 font-bold text-slate-900">X RPL 1</td>
-                    <td class="py-3 px-4">Dedi Kurniawan, S.T.</td>
-                    <td class="py-3 px-4">14 / 14 Mapel</td>
+                    <td class="py-3 px-4 font-bold text-slate-900">${m.kelas}</td>
+                    <td class="py-3 px-4">${m.walas}</td>
+                    <td class="py-3 px-4">${m.selesai} / ${m.total} Mapel</td>
                     <td class="py-3 px-4 w-44">
                       <div class="flex items-center gap-2">
-                        <div class="flex-1 bg-slate-100 h-2 rounded-full overflow-hidden"><div class="bg-emerald-600 h-full" style="width:100%"></div></div>
-                        <span class="text-xs font-bold text-emerald-700">100%</span>
+                        <div class="flex-1 bg-slate-100 h-2 rounded-full overflow-hidden"><div class="${m.siap ? 'bg-emerald-600' : 'bg-amber-500'} h-full" style="width:${m.pct}%"></div></div>
+                        <span class="text-xs font-bold ${m.siap ? 'text-emerald-700' : 'text-amber-700'}">${m.pct}%</span>
                       </div>
                     </td>
-                    <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Siap Cetak</span></td>
+                    <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold ${m.siap ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${m.siap ? 'Siap Cetak' : 'Proses Input'}</span></td>
                   </tr>
-                  <tr>
-                    <td class="py-3 px-4 font-bold text-slate-900">X RPL 2</td>
-                    <td class="py-3 px-4">Siti Nurhaliza, S.Pd.</td>
-                    <td class="py-3 px-4">12 / 14 Mapel</td>
-                    <td class="py-3 px-4 w-44">
-                      <div class="flex items-center gap-2">
-                        <div class="flex-1 bg-slate-100 h-2 rounded-full overflow-hidden"><div class="bg-amber-500 h-full" style="width:85%"></div></div>
-                        <span class="text-xs font-bold text-amber-700">85%</span>
-                      </div>
-                    </td>
-                    <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Proses Input</span></td>
-                  </tr>
-                  <tr>
-                    <td class="py-3 px-4 font-bold text-slate-900">XI TKJ 1</td>
-                    <td class="py-3 px-4">Budi Santoso, M.Kom.</td>
-                    <td class="py-3 px-4">9 / 13 Mapel</td>
-                    <td class="py-3 px-4 w-44">
-                      <div class="flex items-center gap-2">
-                        <div class="flex-1 bg-slate-100 h-2 rounded-full overflow-hidden"><div class="bg-amber-500 h-full" style="width:69%"></div></div>
-                        <span class="text-xs font-bold text-amber-700">69%</span>
-                      </div>
-                    </td>
-                    <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Proses Input</span></td>
-                  </tr>
+                  `
+                          )
+                          .join('')
+                  }
                 </tbody>
               </table>
             </div>
