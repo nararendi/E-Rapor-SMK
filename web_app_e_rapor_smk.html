@@ -846,6 +846,39 @@
       );
     }
 
+    async function discoverSupabaseTables(baseUrl, anonKey) {
+      const cleanBase = baseUrl.replace(/\/+$/, '');
+      const res = await fetch(`${cleanBase}/rest/v1/`, {
+        method: 'GET',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${anonKey}`,
+          Accept: 'application/openapi+json, application/json',
+        },
+      });
+      if (!res.ok) return [];
+      const spec = await res.json().catch(() => null);
+      if (!spec || !spec.paths) return [];
+      return Object.keys(spec.paths)
+        .map((p) => p.replace(/^\//, ''))
+        .filter((name) => name && !name.startsWith('rpc/'));
+    }
+
+    function pickBestTable(tables, candidates, keywords) {
+      const lowerMap = {};
+      tables.forEach((t) => {
+        lowerMap[t.toLowerCase()] = t;
+      });
+      for (const c of candidates) {
+        if (lowerMap[c]) return lowerMap[c];
+      }
+      for (const kw of keywords) {
+        const match = tables.find((t) => t.toLowerCase().includes(kw));
+        if (match) return match;
+      }
+      return '';
+    }
+
     async function fetchSupabaseTable(baseUrl, anonKey, tableName, required = false) {
       if (!tableName) return [];
       const cleanBase = baseUrl.replace(/\/+$/, '');
@@ -895,10 +928,56 @@
         renderPageContent('master');
 
         try {
-          const [rawSiswa, rawRombels, rawAbsensi] = await Promise.all([
-            fetchSupabaseTable(sbUrl, sbKey, tblSiswa, true),
-            fetchSupabaseTable(sbUrl, sbKey, tblRombel, false),
-            fetchSupabaseTable(sbUrl, sbKey, tblAbsen, false),
+          let activeTblSiswa = tblSiswa;
+          let activeTblRombel = tblRombel;
+          let activeTblAbsen = tblAbsen;
+
+          let rawSiswa;
+          try {
+            rawSiswa = await fetchSupabaseTable(sbUrl, sbKey, activeTblSiswa, true);
+          } catch (firstErr) {
+            if (String(firstErr.message).includes('PGRST205') || String(firstErr.message).includes('HTTP 404')) {
+              const available = await discoverSupabaseTables(sbUrl, sbKey);
+              const detectedSiswa = pickBestTable(
+                available,
+                ['siswa', 'data_siswa', 'students', 'tb_siswa', 'tbl_siswa', 'peserta_didik', 'murid'],
+                ['siswa', 'student', 'murid', 'peserta']
+              );
+              const detectedRombel = pickBestTable(
+                available,
+                ['rombel', 'rombels', 'data_rombel', 'kelas', 'data_kelas', 'classes'],
+                ['rombel', 'kelas', 'class']
+              );
+              const detectedAbsen = pickBestTable(
+                available,
+                ['absensi', 'rekap_absensi', 'presensi', 'data_absensi', 'attendance', 'absen', 'ketidakhadiran'],
+                ['absen', 'presen', 'attend', 'hadir']
+              );
+
+              if (detectedSiswa) {
+                activeTblSiswa = detectedSiswa;
+                updateSupabaseConfig('sbTableSiswa', detectedSiswa);
+                if (detectedRombel) {
+                  activeTblRombel = detectedRombel;
+                  updateSupabaseConfig('sbTableRombel', detectedRombel);
+                }
+                if (detectedAbsen) {
+                  activeTblAbsen = detectedAbsen;
+                  updateSupabaseConfig('sbTableAbsensi', detectedAbsen);
+                }
+                rawSiswa = await fetchSupabaseTable(sbUrl, sbKey, activeTblSiswa, true);
+              } else {
+                const daftar = available.length > 0 ? available.join(', ') : '(tidak ada tabel yang terekspos / cek RLS & schema)';
+                throw new Error(`Tabel "${activeTblSiswa}" tidak ditemukan. Tabel tersedia di Supabase: ${daftar}`);
+              }
+            } else {
+              throw firstErr;
+            }
+          }
+
+          const [rawRombels, rawAbsensi] = await Promise.all([
+            fetchSupabaseTable(sbUrl, sbKey, activeTblRombel, false),
+            fetchSupabaseTable(sbUrl, sbKey, activeTblAbsen, false),
           ]);
           applySyncedData(rawSiswa, rawRombels, rawAbsensi);
         } catch (err) {
