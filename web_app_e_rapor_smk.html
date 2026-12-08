@@ -347,8 +347,14 @@
       selectedWalasMapel: '',
       selectedCetakNisn: '',
       dataWalas: {},
-      // Integrasi Sinkronisasi Aplikasi Absensi (Google Apps Script)
+      // Integrasi Sinkronisasi Aplikasi Absensi (Supabase / Google Apps Script)
+      absenSyncMode: (typeof localStorage !== 'undefined' && localStorage.getItem('erapor_absen_mode')) || 'supabase',
       absenSyncUrl: (typeof localStorage !== 'undefined' && localStorage.getItem('erapor_absen_gas_url')) || '',
+      supabaseUrl: (typeof localStorage !== 'undefined' && localStorage.getItem('erapor_sb_url')) || '',
+      supabaseKey: (typeof localStorage !== 'undefined' && localStorage.getItem('erapor_sb_key')) || '',
+      sbTableSiswa: (typeof localStorage !== 'undefined' && localStorage.getItem('erapor_sb_tbl_siswa')) || 'siswa',
+      sbTableRombel: (typeof localStorage !== 'undefined' && localStorage.getItem('erapor_sb_tbl_rombel')) || 'rombel',
+      sbTableAbsensi: (typeof localStorage !== 'undefined' && localStorage.getItem('erapor_sb_tbl_absensi')) || 'absensi',
       absenSyncLoading: false,
       lastAbsenSync: (typeof localStorage !== 'undefined' && localStorage.getItem('erapor_absen_last_sync')) || '',
     };
@@ -700,6 +706,29 @@
       showToast(`Simulasi Import Excel ${jenis} Dapodik berhasil! Data telah disinkronkan.`, 'success');
     }
 
+    function setAbsenSyncMode(mode) {
+      APP_STATE.absenSyncMode = mode;
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('erapor_absen_mode', mode);
+      }
+      renderPageContent('master');
+    }
+
+    function updateSupabaseConfig(field, val) {
+      const clean = val.trim();
+      APP_STATE[field] = clean;
+      if (typeof localStorage !== 'undefined') {
+        const keyMap = {
+          supabaseUrl: 'erapor_sb_url',
+          supabaseKey: 'erapor_sb_key',
+          sbTableSiswa: 'erapor_sb_tbl_siswa',
+          sbTableRombel: 'erapor_sb_tbl_rombel',
+          sbTableAbsensi: 'erapor_sb_tbl_absensi',
+        };
+        if (keyMap[field]) localStorage.setItem(keyMap[field], clean);
+      }
+    }
+
     function updateAbsenSyncUrl(val) {
       APP_STATE.absenSyncUrl = val.trim();
       if (typeof localStorage !== 'undefined') {
@@ -707,7 +736,181 @@
       }
     }
 
+    function applySyncedData(rawSiswa, rawRombels, rawAbsensi) {
+      const mappedSiswa = (rawSiswa || [])
+        .map((s) => ({
+          _id: s.id != null ? String(s.id) : '',
+          nisn: String(s.nisn || s.NISN || s.nis || s.id || '').trim(),
+          nipd: String(s.nipd || s.nis || s.NIPD || s.NIS || '-').trim(),
+          nama: String(s.nama || s.nama_lengkap || s.nama_siswa || s.Nama || '').trim(),
+          jk: String(s.jk || s.jenis_kelamin || s.L_P || 'L').trim().toUpperCase().slice(0, 1) || 'L',
+          kelas: String(s.kelas || s.rombel || s.nama_kelas || s.Rombel || '').trim(),
+          sakit: parseInt(s.sakit ?? s.S ?? 0, 10) || 0,
+          izin: parseInt(s.izin ?? s.I ?? 0, 10) || 0,
+          alpa: parseInt(s.alpa ?? s.alpha ?? s.A ?? 0, 10) || 0,
+        }))
+        .filter((s) => s.nisn && s.nama);
+
+      if (mappedSiswa.length > 0) {
+        APP_STATE.siswa = mappedSiswa.map(({ nisn, nipd, nama, jk, kelas }) => ({ nisn, nipd, nama, jk, kelas }));
+      }
+
+      // Map id siswa -> nisn untuk keperluan agregasi absensi harian jika tabel absensi memakai siswa_id
+      const idToNisn = {};
+      mappedSiswa.forEach((s) => {
+        if (s._id) idToNisn[s._id] = s.nisn;
+        idToNisn[s.nisn] = s.nisn;
+      });
+
+      let mappedRombels = (rawRombels || [])
+        .map((r, idx) => ({
+          id: String(r.id || 'R' + String(idx + 1).padStart(2, '0')),
+          nama: String(r.nama || r.kelas || r.rombel || r.nama_kelas || r.nama_rombel || '').trim(),
+          tingkat: String(r.tingkat || '').trim() || String(r.nama || r.kelas || '').trim().split(' ')[0] || '-',
+          fase: String(r.fase || (String(r.nama || r.kelas || '').startsWith('X ') ? 'E' : 'F')),
+          jurusan: String(r.jurusan || r.kompetensi || '-').trim(),
+          walas: String(r.walas || r.wali_kelas || '-').trim(),
+          jmlSiswa: parseInt(r.jmlSiswa || r.jumlah_siswa || 0, 10) || 0,
+        }))
+        .filter((r) => r.nama);
+
+      if (mappedRombels.length === 0 && APP_STATE.siswa.length > 0) {
+        const uniqueKelas = [...new Set(APP_STATE.siswa.map((s) => s.kelas).filter(Boolean))];
+        mappedRombels = uniqueKelas.map((k, idx) => ({
+          id: 'R' + String(idx + 1).padStart(2, '0'),
+          nama: k,
+          tingkat: k.split(' ')[0] || '-',
+          fase: k.startsWith('X ') ? 'E' : 'F',
+          jurusan: '-',
+          walas: '-',
+          jmlSiswa: 0,
+        }));
+      }
+
+      mappedRombels.forEach((r) => {
+        const count = APP_STATE.siswa.filter((s) => s.kelas === r.nama).length;
+        if (count > 0) r.jmlSiswa = count;
+      });
+      if (mappedRombels.length > 0) {
+        APP_STATE.rombels = mappedRombels;
+      }
+
+      // Reset / update rekap S/I/A
+      const absenAgg = {};
+      mappedSiswa.forEach((s) => {
+        if (s.sakit || s.izin || s.alpa) {
+          absenAgg[s.nisn] = { sakit: s.sakit, izin: s.izin, alpa: s.alpa };
+        }
+      });
+
+      (rawAbsensi || []).forEach((a) => {
+        const rawKey = String(a.nisn || a.NISN || a.siswa_id || a.student_id || '').trim();
+        const nisn = idToNisn[rawKey] || rawKey;
+        if (!nisn) return;
+
+        if (!absenAgg[nisn]) absenAgg[nisn] = { sakit: 0, izin: 0, alpa: 0 };
+
+        // Jika format rekap (punya kolom sakit/izin/alpa numerik)
+        if (a.sakit !== undefined || a.izin !== undefined || a.alpa !== undefined || a.alpha !== undefined) {
+          absenAgg[nisn].sakit += Math.max(0, parseInt(a.sakit ?? 0, 10) || 0);
+          absenAgg[nisn].izin += Math.max(0, parseInt(a.izin ?? 0, 10) || 0);
+          absenAgg[nisn].alpa += Math.max(0, parseInt(a.alpa ?? a.alpha ?? 0, 10) || 0);
+        } else {
+          // Jika format log harian (kolom status / keterangan: 'Sakit' | 'Izin' | 'Alpa')
+          const st = String(a.status || a.keterangan || a.jenis || '').trim().toLowerCase();
+          if (st.includes('sakit') || st === 's') absenAgg[nisn].sakit += 1;
+          else if (st.includes('izin') || st === 'i') absenAgg[nisn].izin += 1;
+          else if (st.includes('alpa') || st.includes('alpha') || st.includes('tanpa keterangan') || st === 'a') {
+            absenAgg[nisn].alpa += 1;
+          }
+        }
+      });
+
+      const absenKeys = Object.keys(absenAgg);
+      absenKeys.forEach((nisn) => {
+        const d = ensureDataWalas(nisn);
+        d.sakit = absenAgg[nisn].sakit;
+        d.izin = absenAgg[nisn].izin;
+        d.alpa = absenAgg[nisn].alpa;
+      });
+
+      const nowLabel = new Date().toLocaleString('id-ID');
+      APP_STATE.lastAbsenSync = nowLabel;
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('erapor_absen_last_sync', nowLabel);
+      }
+
+      showToast(
+        `Sinkronisasi berhasil: ${APP_STATE.siswa.length} siswa, ${APP_STATE.rombels.length} rombel, ${absenKeys.length} rekap S/I/A.`,
+        'success'
+      );
+    }
+
+    async function fetchSupabaseTable(baseUrl, anonKey, tableName, required = false) {
+      if (!tableName) return [];
+      const cleanBase = baseUrl.replace(/\/+$/, '');
+      const res = await fetch(`${cleanBase}/rest/v1/${encodeURIComponent(tableName)}?select=*`, {
+        method: 'GET',
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${anonKey}`,
+          'Content-Type': 'application/json',
+        },
+      });
+      if (!res.ok) {
+        if (!required && res.status === 404) return [];
+        const errText = await res.text().catch(() => '');
+        throw new Error(`Tabel "${tableName}" HTTP ${res.status}${errText ? ': ' + errText.slice(0, 80) : ''}`);
+      }
+      const json = await res.json();
+      return Array.isArray(json) ? json : [];
+    }
+
     async function syncFromAbsenApp() {
+      if (APP_STATE.absenSyncMode === 'supabase') {
+        const urlEl = document.getElementById('sb-url');
+        const keyEl = document.getElementById('sb-key');
+        const tblSiswaEl = document.getElementById('sb-tbl-siswa');
+        const tblRombelEl = document.getElementById('sb-tbl-rombel');
+        const tblAbsenEl = document.getElementById('sb-tbl-absensi');
+
+        const sbUrl = (urlEl ? urlEl.value : APP_STATE.supabaseUrl).trim();
+        const sbKey = (keyEl ? keyEl.value : APP_STATE.supabaseKey).trim();
+        const tblSiswa = (tblSiswaEl ? tblSiswaEl.value : APP_STATE.sbTableSiswa).trim() || 'siswa';
+        const tblRombel = (tblRombelEl ? tblRombelEl.value : APP_STATE.sbTableRombel).trim();
+        const tblAbsen = (tblAbsenEl ? tblAbsenEl.value : APP_STATE.sbTableAbsensi).trim();
+
+        updateSupabaseConfig('supabaseUrl', sbUrl);
+        updateSupabaseConfig('supabaseKey', sbKey);
+        updateSupabaseConfig('sbTableSiswa', tblSiswa);
+        updateSupabaseConfig('sbTableRombel', tblRombel);
+        updateSupabaseConfig('sbTableAbsensi', tblAbsen);
+
+        if (!sbUrl || !sbKey) {
+          showToast('Masukkan Supabase URL dan Anon Key terlebih dahulu.', 'error');
+          return;
+        }
+
+        APP_STATE.absenSyncLoading = true;
+        renderPageContent('master');
+
+        try {
+          const [rawSiswa, rawRombels, rawAbsensi] = await Promise.all([
+            fetchSupabaseTable(sbUrl, sbKey, tblSiswa, true),
+            fetchSupabaseTable(sbUrl, sbKey, tblRombel, false),
+            fetchSupabaseTable(sbUrl, sbKey, tblAbsen, false),
+          ]);
+          applySyncedData(rawSiswa, rawRombels, rawAbsensi);
+        } catch (err) {
+          showToast(`Gagal menarik data dari Supabase: ${err.message}`, 'error');
+        } finally {
+          APP_STATE.absenSyncLoading = false;
+          renderPageContent('master');
+        }
+        return;
+      }
+
+      // Mode Google Apps Script
       const urlInput = document.getElementById('absen-gas-url');
       const rawUrl = (urlInput ? urlInput.value : APP_STATE.absenSyncUrl).trim();
       updateAbsenSyncUrl(rawUrl);
@@ -742,90 +945,7 @@
           ? data.rekapAbsensi
           : [];
 
-        // 1. Mapping Data Siswa
-        const mappedSiswa = rawSiswa
-          .map((s) => ({
-            nisn: String(s.nisn || s.NISN || '').trim(),
-            nipd: String(s.nipd || s.nis || s.NIPD || s.NIS || '-').trim(),
-            nama: String(s.nama || s.nama_lengkap || s.Nama || '').trim(),
-            jk: String(s.jk || s.jenis_kelamin || s.L_P || 'L').trim().toUpperCase().slice(0, 1) || 'L',
-            kelas: String(s.kelas || s.rombel || s.Rombel || '').trim(),
-            sakit: parseInt(s.sakit ?? s.S ?? 0, 10) || 0,
-            izin: parseInt(s.izin ?? s.I ?? 0, 10) || 0,
-            alpa: parseInt(s.alpa ?? s.alpha ?? s.A ?? 0, 10) || 0,
-          }))
-          .filter((s) => s.nisn && s.nama);
-
-        if (mappedSiswa.length > 0) {
-          APP_STATE.siswa = mappedSiswa.map(({ nisn, nipd, nama, jk, kelas }) => ({ nisn, nipd, nama, jk, kelas }));
-        }
-
-        // 2. Mapping Data Rombel (atau auto-generate dari data siswa jika rombels kosong)
-        let mappedRombels = rawRombels
-          .map((r, idx) => ({
-            id: String(r.id || 'R' + String(idx + 1).padStart(2, '0')),
-            nama: String(r.nama || r.kelas || r.rombel || '').trim(),
-            tingkat: String(r.tingkat || '').trim() || String(r.nama || '').trim().split(' ')[0] || '-',
-            fase: String(r.fase || (String(r.nama || '').startsWith('X ') ? 'E' : 'F')),
-            jurusan: String(r.jurusan || r.kompetensi || '-').trim(),
-            walas: String(r.walas || r.wali_kelas || '-').trim(),
-            jmlSiswa: parseInt(r.jmlSiswa || r.jumlah_siswa || 0, 10) || 0,
-          }))
-          .filter((r) => r.nama);
-
-        if (mappedRombels.length === 0 && APP_STATE.siswa.length > 0) {
-          const uniqueKelas = [...new Set(APP_STATE.siswa.map((s) => s.kelas).filter(Boolean))];
-          mappedRombels = uniqueKelas.map((k, idx) => ({
-            id: 'R' + String(idx + 1).padStart(2, '0'),
-            nama: k,
-            tingkat: k.split(' ')[0] || '-',
-            fase: k.startsWith('X ') ? 'E' : 'F',
-            jurusan: '-',
-            walas: '-',
-            jmlSiswa: 0,
-          }));
-        }
-
-        mappedRombels.forEach((r) => {
-          const count = APP_STATE.siswa.filter((s) => s.kelas === r.nama).length;
-          if (count > 0) r.jmlSiswa = count;
-        });
-        if (mappedRombels.length > 0) {
-          APP_STATE.rombels = mappedRombels;
-        }
-
-        // 3. Mapping Rekap Sakit, Izin, Alpa ke APP_STATE.dataWalas[nisn]
-        let absenCount = 0;
-        mappedSiswa.forEach((s) => {
-          if (s.sakit || s.izin || s.alpa) {
-            const d = ensureDataWalas(s.nisn);
-            d.sakit = s.sakit;
-            d.izin = s.izin;
-            d.alpa = s.alpa;
-            absenCount++;
-          }
-        });
-
-        rawAbsensi.forEach((a) => {
-          const nisn = String(a.nisn || a.NISN || '').trim();
-          if (!nisn) return;
-          const d = ensureDataWalas(nisn);
-          d.sakit = Math.max(0, parseInt(a.sakit ?? a.S ?? d.sakit ?? 0, 10) || 0);
-          d.izin = Math.max(0, parseInt(a.izin ?? a.I ?? d.izin ?? 0, 10) || 0);
-          d.alpa = Math.max(0, parseInt(a.alpa ?? a.alpha ?? a.A ?? d.alpa ?? 0, 10) || 0);
-          absenCount++;
-        });
-
-        const nowLabel = new Date().toLocaleString('id-ID');
-        APP_STATE.lastAbsenSync = nowLabel;
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem('erapor_absen_last_sync', nowLabel);
-        }
-
-        showToast(
-          `Sinkronisasi berhasil: ${APP_STATE.siswa.length} siswa, ${APP_STATE.rombels.length} rombel, ${absenCount} rekap S/I/A.`,
-          'success'
-        );
+        applySyncedData(rawSiswa, rawRombels, rawAbsensi);
       } catch (err) {
         showToast(`Gagal menarik data dari Apps Script: ${err.message}`, 'error');
       } finally {
@@ -891,39 +1011,125 @@
                 <a href="https://absen-smkassalaam-ijpl.vercel.app/" target="_blank" rel="noopener noreferrer" class="font-semibold text-emerald-700 hover:underline">
                   absen-smkassalaam-ijpl.vercel.app
                 </a>
-                via Google Apps Script.
               </p>
             </div>
-            <a
-              href="https://absen-smkassalaam-ijpl.vercel.app/"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 self-start sm:self-auto"
-            >
-              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-              <span>Buka App Absen</span>
-            </a>
+            <div class="flex items-center gap-2 self-start sm:self-auto">
+              <div class="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onclick="setAbsenSyncMode('supabase')"
+                  class="px-2.5 py-1 rounded-lg cursor-pointer transition ${
+                    APP_STATE.absenSyncMode === 'supabase' ? 'bg-emerald-700 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }"
+                >Supabase</button>
+                <button
+                  type="button"
+                  onclick="setAbsenSyncMode('gas')"
+                  class="px-2.5 py-1 rounded-lg cursor-pointer transition ${
+                    APP_STATE.absenSyncMode === 'gas' ? 'bg-emerald-700 text-white' : 'text-slate-600 hover:text-slate-900'
+                  }"
+                >Apps Script</button>
+              </div>
+              <a
+                href="https://absen-smkassalaam-ijpl.vercel.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                <span>Buka App Absen</span>
+              </a>
+            </div>
           </div>
 
-          <div class="flex flex-col sm:flex-row gap-2.5">
-            <input
-              id="absen-gas-url"
-              type="url"
-              value="${APP_STATE.absenSyncUrl}"
-              onchange="updateAbsenSyncUrl(this.value)"
-              placeholder="Tempel URL Web App Google Apps Script (https://script.google.com/macros/s/.../exec)"
-              class="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
-            />
-            <button
-              type="button"
-              onclick="syncFromAbsenApp()"
-              ${APP_STATE.absenSyncLoading ? 'disabled' : ''}
-              class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
-            >
-              <i data-lucide="refresh-cw" class="w-4 h-4 ${APP_STATE.absenSyncLoading ? 'animate-spin' : ''}"></i>
-              <span>${APP_STATE.absenSyncLoading ? 'Menarik Data...' : 'Tarik / Sinkron Data'}</span>
-            </button>
-          </div>
+          ${
+            APP_STATE.absenSyncMode === 'supabase'
+              ? `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+              <input
+                id="sb-url"
+                type="url"
+                value="${APP_STATE.supabaseUrl}"
+                onchange="updateSupabaseConfig('supabaseUrl', this.value)"
+                placeholder="Supabase URL (https://xxx.supabase.co)"
+                class="lg:col-span-2 px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+              />
+              <input
+                id="sb-key"
+                type="password"
+                value="${APP_STATE.supabaseKey}"
+                onchange="updateSupabaseConfig('supabaseKey', this.value)"
+                placeholder="Supabase Anon Key (eyJ...)"
+                class="lg:col-span-2 px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+              />
+              <button
+                type="button"
+                onclick="syncFromAbsenApp()"
+                ${APP_STATE.absenSyncLoading ? 'disabled' : ''}
+                class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <i data-lucide="refresh-cw" class="w-4 h-4 ${APP_STATE.absenSyncLoading ? 'animate-spin' : ''}"></i>
+                <span>${APP_STATE.absenSyncLoading ? 'Menarik...' : 'Tarik / Sinkron Data'}</span>
+              </button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Tabel Siswa</label>
+                <input
+                  id="sb-tbl-siswa"
+                  type="text"
+                  value="${APP_STATE.sbTableSiswa}"
+                  onchange="updateSupabaseConfig('sbTableSiswa', this.value)"
+                  placeholder="siswa"
+                  class="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Tabel Rombel (Opsional)</label>
+                <input
+                  id="sb-tbl-rombel"
+                  type="text"
+                  value="${APP_STATE.sbTableRombel}"
+                  onchange="updateSupabaseConfig('sbTableRombel', this.value)"
+                  placeholder="rombel"
+                  class="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Tabel Absensi (S / I / A)</label>
+                <input
+                  id="sb-tbl-absensi"
+                  type="text"
+                  value="${APP_STATE.sbTableAbsensi}"
+                  onchange="updateSupabaseConfig('sbTableAbsensi', this.value)"
+                  placeholder="absensi"
+                  class="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs"
+                />
+              </div>
+            </div>
+          `
+              : `
+            <div class="flex flex-col sm:flex-row gap-2.5">
+              <input
+                id="absen-gas-url"
+                type="url"
+                value="${APP_STATE.absenSyncUrl}"
+                onchange="updateAbsenSyncUrl(this.value)"
+                placeholder="Tempel URL Web App Google Apps Script (https://script.google.com/macros/s/.../exec)"
+                class="flex-1 px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+              />
+              <button
+                type="button"
+                onclick="syncFromAbsenApp()"
+                ${APP_STATE.absenSyncLoading ? 'disabled' : ''}
+                class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer"
+              >
+                <i data-lucide="refresh-cw" class="w-4 h-4 ${APP_STATE.absenSyncLoading ? 'animate-spin' : ''}"></i>
+                <span>${APP_STATE.absenSyncLoading ? 'Menarik Data...' : 'Tarik / Sinkron Data'}</span>
+              </button>
+            </div>
+          `
+          }
           ${
             APP_STATE.lastAbsenSync
               ? `<p class="text-[11px] text-emerald-700 font-medium">Sinkronisasi terakhir: ${APP_STATE.lastAbsenSync}</p>`
